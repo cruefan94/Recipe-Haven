@@ -99,6 +99,11 @@ class _BillingPageState extends State<BillingPage> {
   }
   Future<void> loadTaxSuggestion([WorkRecord? selectedQuote]) async {
     try {
+      if (selectedQuote == null && selectedId != null) {
+        final quotes = await widget.store.list('estimate');
+        final selected = quotes.where((q) => q.id == selectedId).toList();
+        if (selected.isNotEmpty) selectedQuote = selected.first;
+      }
       final saved = await widget.store.list('business_settings');
       final settings = BusinessTaxProfile.fromRecords(saved);
       if (settings == null) return;
