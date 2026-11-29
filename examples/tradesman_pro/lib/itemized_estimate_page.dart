@@ -79,25 +79,16 @@ class _ItemizedEstimatePageState extends State<ItemizedEstimatePage> {
       var province = widget.existing?.data['jobProvince']?.toString()
           ?? widget.jobProvince ?? 'ON';
       if (linkedJobId == null || linkedJobId.isEmpty) {
-        // Direct estimate creation also creates a linked job.
-        // Reuse an exact existing name/customer match if one is available.
-        final jobs = await widget.store.list('job');
-        final matching = jobs.where((row) =>
-          row.data['name'] == jobName && row.data['customer'] == customerName)
-            .toList();
-        if (matching.isNotEmpty) {
-          linkedJobId = matching.first.id;
-          province = matching.first.data['jobProvince']?.toString() ?? province;
-        } else {
-          linkedJobId = 'job_' + now.microsecondsSinceEpoch.toString();
-          await widget.store.save(WorkRecord(
-            id: linkedJobId, kind: 'job', updatedAt: now,
-            data: {
-              'name': jobName, 'customer': customerName,
-              'status': 'Quoted', 'jobProvince': province,
-            },
-          ));
-        }
+        // Create an immutable job link; never infer identity by matching names.
+        // To estimate for an existing job, open its Job Details first.
+        linkedJobId = 'job_' + now.microsecondsSinceEpoch.toString();
+        await widget.store.save(WorkRecord(
+          id: linkedJobId, kind: 'job', updatedAt: now,
+          data: {
+            'name': jobName, 'customer': customerName,
+            'status': 'Quoted', 'jobProvince': province,
+          },
+        ));
       }
       final saved = WorkRecord(
         id: widget.existing?.id ??
