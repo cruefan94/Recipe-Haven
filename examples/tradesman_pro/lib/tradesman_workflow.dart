@@ -13,7 +13,8 @@ const gold = Color(0xFFF5B62C);
 const actionBlue = Color(0xFF1667BA);
 const paper = Color(0xFFF3F6F9);
 
-String money(int cents) => 'CAD ' + ItemizedEstimate.money(cents);
+String money(int cents) => (cents < 0 ? '-CAD ' : 'CAD ') +
+    ItemizedEstimate.money(cents.abs());
 
 class TradesmanApp extends StatelessWidget {
   const TradesmanApp({super.key, required this.store});
@@ -297,6 +298,7 @@ class _NewJobPageState extends State<NewJobPage> {
   final customer = TextEditingController();
   final budget = TextEditingController();
   late String province;
+  String budgetBasis = 'unknown';
   late Future<List<WorkRecord>> customers;
   bool saving = false;
 
@@ -327,6 +329,7 @@ class _NewJobPageState extends State<NewJobPage> {
         data: {
           'name': title, 'customer': customer.text.trim(),
           'status': 'Quoted', 'jobProvince': province,
+          'budgetBasis': budgetBasis,
           if (budgetCents != null) 'budgetCents': budgetCents,
         },
       );
@@ -378,6 +381,20 @@ class _NewJobPageState extends State<NewJobPage> {
         decoration: const InputDecoration(
           labelText: 'Customer budget in CAD (optional)',
           helperText: 'A budget is not automatically an approved price.')),
+      const SizedBox(height: 10),
+      DropdownButtonFormField<String>(
+        initialValue: budgetBasis,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Budget tax basis'),
+        items: const [
+          DropdownMenuItem(value: 'unknown', child: Text('Not sure / not specified')),
+          DropdownMenuItem(value: 'before_tax', child: Text('Budget excludes tax')),
+          DropdownMenuItem(value: 'including_tax', child: Text('Budget includes tax')),
+        ],
+        onChanged: (v) {
+          if (v != null) setState(() => budgetBasis = v);
+        },
+      ),
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
         initialValue: province, isExpanded: true,
@@ -550,6 +567,12 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
             crossAxisAlignment: CrossAxisAlignment.start, children: [
               _financeRow('Customer budget', budgetCents is int
                 ? money(budgetCents) : 'Not set'),
+              if (budgetCents is int)
+                _financeRow('Budget basis',
+                  job.data['budgetBasis'] == 'before_tax'
+                    ? 'Before tax' :
+                  job.data['budgetBasis'] == 'including_tax'
+                    ? 'Includes tax' : 'Not specified'),
               _financeRow(approved ? 'Approved price (before tax)' :
                 'Estimated price (before tax)',
                 quoted == null ? 'No estimate' : money(quoted)),
@@ -558,7 +581,8 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
                 _financeRow('Invoice remaining',
                   money(BillingMath.remainingCents(
                     invoice.data['totalCents'] as int, received))),
-              if (approved && budgetCents is int && quoted != null)
+              if (approved && budgetCents is int && quoted != null &&
+                  job.data['budgetBasis'] == 'before_tax')
                 _financeRow('Budget headroom (before tax)',
                   money(budgetCents - quoted)),
               const SizedBox(height: 8),
