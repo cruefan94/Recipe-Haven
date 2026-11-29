@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:android_app_foundation/android_app_foundation.dart';
 import 'itemized_estimate.dart';
+import 'business_tax_settings.dart';
 
 class BillingMath {
   /// A saved estimate must not silently generate multiple final invoices.
@@ -66,8 +67,9 @@ class _PaymentEntry {
 }
 
 class BillingPage extends StatefulWidget {
-  const BillingPage({super.key, required this.store});
+  const BillingPage({super.key, required this.store, this.initialQuoteId});
   final OfflineRecordStore store;
+  final String? initialQuoteId;
   @override State<BillingPage> createState() => _BillingPageState();
 }
 
@@ -78,9 +80,16 @@ class _BillingPageState extends State<BillingPage> {
   late Future<List<WorkRecord>> voids;
   final taxRate = TextEditingController(text: '0.00');
   String? selectedId;
+  String taxProvince = 'ON';
+  String? registration;
   bool saving = false;
 
-  @override void initState() { super.initState(); reload(); }
+  @override void initState() {
+    super.initState();
+    selectedId = widget.initialQuoteId;
+    reload();
+    loadTaxSuggestion();
+  }
   @override void dispose() { taxRate.dispose(); super.dispose(); }
   void reload() {
     quotes = widget.store.list('estimate');
@@ -88,6 +97,30 @@ class _BillingPageState extends State<BillingPage> {
     payments = widget.store.list('payment');
     voids = widget.store.list('payment_void');
   }
+  Future<void> loadTaxSuggestion([WorkRecord? selectedQuote]) async {
+    try {
+      final saved = await widget.store.list('business_settings');
+      final settings = BusinessTaxProfile.fromRecords(saved);
+      if (settings == null) return;
+      String province = selectedQuote?.data['jobProvince']?.toString() ??
+          settings.province;
+      if (!CanadianTaxGuide.provinceNames.containsKey(province)) {
+        province = settings.province;
+      }
+      if (mounted) {
+        setState(() {
+          taxProvince = province;
+          registration = settings.registration;
+          taxRate.text = (settings.canSuggestTax ?
+                CanadianTaxGuide.generalBasisPoints(province) / 100 : 0)
+              .toStringAsFixed(2);
+        });
+      }
+    } catch (_) {
+      if (mounted) notify('Could not load saved tax settings. Confirm the rate manually.');
+    }
+  }
+
   void notify(String message) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(content: Text(message)));
 
@@ -99,6 +132,10 @@ class _BillingPageState extends State<BillingPage> {
     try { rate = BillingMath.taxBasisPoints(taxRate.text); }
     on FormatException catch (e) { notify(e.message); return; }
     final quote = matches.first;
+    if (quote.data['quoteStatus'] != 'Approved') {
+      notify('Record customer approval on the saved quote before invoicing.');
+      return;
+    }
     final base = quote.data['totalCents'];
     if (base is! int || base < 0) { notify('Saved estimate has invalid totals.'); return; }
     final tax = BillingMath.taxAmount(base, rate);
@@ -148,6 +185,9 @@ class _BillingPageState extends State<BillingPage> {
           'quoteId': quote.id,
           'subtotalCents': base,
           'taxBasisPoints': rate,
+          'taxProvince': taxProvince,
+          'taxGuidanceSource': CanadianTaxGuide.sourceUrl,
+          'taxReferenceVerifiedAsOf': CanadianTaxGuide.verifiedAsOf,
           'taxCents': tax,
           'totalCents': base + tax,
           'status': 'Unpaid',
@@ -356,7 +396,10 @@ class _BillingPageState extends State<BillingPage> {
           ]),
           ReportSection('Amounts (CAD)', [
             'Estimate subtotal: ' + ItemizedEstimate.money(d['subtotalCents'] as int),
-            'Tax rate: ' + ((d['taxBasisPoints'] as int) / 100).toStringAsFixed(2) + '%',
+            'Tax province: ' + CanadianTaxGuide.name(
+              d['taxProvince']?.toString() ?? 'ON'),
+            'Tax rate (user confirmed): ' +
+              ((d['taxBasisPoints'] as int) / 100).toStringAsFixed(2) + '%',
             'Tax: ' + ItemizedEstimate.money(d['taxCents'] as int),
             'Invoice total: ' + ItemizedEstimate.money(total),
             'Payments received: ' + ItemizedEstimate.money(received),
@@ -390,13 +433,24 @@ class _BillingPageState extends State<BillingPage> {
               ' - ' + (row.data['customer']?.toString() ?? ''),
               overflow: TextOverflow.ellipsis),
           )).toList(),
-          onChanged: (value) => setState(() => selectedId = value),
+          onChanged: (value) {
+            setState(() => selectedId = value);
+            final chosen = rows.where((r) => r.id == value).toList();
+            if (chosen.isNotEmpty) loadTaxSuggestion(chosen.first);
+          },
         );
       }),
       const SizedBox(height: 12),
       TextField(controller: taxRate,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(labelText: 'Sales tax rate (%)')),
+        decoration: const InputDecoration(
+          labelText: 'Confirmed GST/HST rate (%)')),
+      Text('Job tax province: ' + CanadianTaxGuide.name(taxProvince)),
+      Text(CanadianTaxGuide.warning(taxProvince)),
+      if (registration == 'no' || registration == 'unsure')
+        const Text('Registration is not confirmed. Review tax obligations before invoicing.'),
+      const Text('Rates are suggestions; review before issuing. '
+        'Previous invoices keep their original tax values.'),
       const Padding(
         padding: EdgeInsets.symmetric(vertical: 10),
         child: Text('Confirm the tax rate before issuing an invoice. '
