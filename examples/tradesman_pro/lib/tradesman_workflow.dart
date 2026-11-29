@@ -428,6 +428,12 @@ class _JobWorkspaceState {
   final List<WorkRecord> quotes, invoices, payments, voids;
 }
 
+class _BudgetEdit {
+  const _BudgetEdit(this.cents, this.basis);
+  final int? cents;
+  final String basis;
+}
+
 class _JobWorkspacePageState extends State<JobWorkspacePage> {
   late Future<_JobWorkspaceState> contents;
   @override void initState() { super.initState(); refreshData(); }
@@ -476,6 +482,83 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
       builder: (_) => BillingPage(
         store: widget.store, initialQuoteId: quoteId)));
     refresh();
+  }
+
+  Future<void> editBudget(WorkRecord job) async {
+    final current = job.data['budgetCents'];
+    final controller = TextEditingController(
+      text: current is int ? ItemizedEstimate.money(current) : '');
+    var basis = job.data['budgetBasis']?.toString() ?? 'unknown';
+    String? error;
+    try {
+      final change = await showDialog<_BudgetEdit>(context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, updateDialog) => AlertDialog(
+            title: const Text('Edit customer budget'),
+            content: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min, children: [
+                const Text('A customer budget is not an approved contract price.'),
+                const SizedBox(height: 10),
+                TextField(controller: controller,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Budget (CAD)',
+                    helperText: 'Leave empty to remove the budget.')),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: basis, isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Budget tax basis'),
+                  items: const [
+                    DropdownMenuItem(value: 'unknown',
+                      child: Text('Not sure / not specified')),
+                    DropdownMenuItem(value: 'before_tax',
+                      child: Text('Budget excludes tax')),
+                    DropdownMenuItem(value: 'including_tax',
+                      child: Text('Budget includes tax')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) updateDialog(() => basis = value);
+                  },
+                ),
+                if (error != null) Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(error!, style: TextStyle(
+                    color: Theme.of(context).colorScheme.error))),
+              ])),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () {
+                  try {
+                    final value = controller.text.trim().isEmpty ? null :
+                      ItemizedEstimate.parseHundredths(controller.text);
+                    Navigator.pop(dialogContext, _BudgetEdit(value, basis));
+                  } on FormatException catch (e) {
+                    updateDialog(() => error = e.message);
+                  }
+                },
+                child: const Text('Save Budget')),
+            ],
+          ),
+        ),
+      );
+      if (change == null || !mounted) return;
+      final data = {...job.data};
+      data.remove('budgetCents');
+      if (change.cents != null) data['budgetCents'] = change.cents;
+      data['budgetBasis'] = change.basis;
+      await widget.store.save(WorkRecord(
+        id: job.id, kind: job.kind, updatedAt: DateTime.now().toUtc(),
+        data: data,
+      ));
+      refresh();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save the customer budget.')));
+    } finally {
+      controller.dispose();
+    }
   }
 
   Future<void> changeStatus(WorkRecord job, String status) async {
@@ -591,6 +674,11 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
                 style: TextStyle(fontSize: 12)),
             ]),
           )),
+          OutlinedButton.icon(
+            onPressed: () => editBudget(job),
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Edit Customer Budget'),
+          ),
           if (quote != null) OutlinedButton.icon(
             onPressed: () => openBilling(quote.id),
             icon: const Icon(Icons.payments_outlined),
