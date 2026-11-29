@@ -566,7 +566,7 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
                   'progress payments are actual receipts, not extra charges.',
                 style: TextStyle(fontSize: 12)),
             ]),
-          ))),
+          )),
           if (quote != null) OutlinedButton.icon(
             onPressed: () => openBilling(quote.id),
             icon: const Icon(Icons.payments_outlined),
