@@ -1,11 +1,5 @@
 name: Android Business Apps — Reviewed Test APK Build
 on:
-  # ONE-SHOT: explicit owner-approved branch-only test APK run.
-  push:
-    branches:
-      - feature/tradesman-guided-ux-tax-next-apk-20261129
-    paths:
-      - .github/workflows/android-business-three-apks.yml
   workflow_dispatch:
     inputs:
       app:
@@ -36,7 +30,7 @@ concurrency:
 
 jobs:
   compile-reviewed-test-apk:
-    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/feature/tradesman-guided-ux-tax-next-apk-20261129') || (github.event_name == 'workflow_dispatch' && inputs.reviewed && inputs.owner_approved) }}
+    if: ${{ inputs.reviewed && inputs.owner_approved }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -45,7 +39,7 @@ jobs:
         id: product
         shell: bash
         env:
-          APP: ${{ github.event_name == 'push' && 'tradesman_pro' || inputs.app }}
+          APP: ${{ inputs.app }}
         run: |
           set -euo pipefail
           case "$APP" in
