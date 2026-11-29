@@ -216,7 +216,7 @@ class _TradesmanDashboardState extends State<TradesmanDashboard> {
           const SizedBox(height: 9),
           OutlinedButton.icon(onPressed: () => newEstimate(),
             icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('Create Estimate')),
+            label: const Text('Create Estimate for New Job')),
           const SizedBox(height: 18),
           Text('CONTINUE WORKING',
             style: Theme.of(context).textTheme.titleLarge),
@@ -455,12 +455,17 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
   }
 
   Future<void> createEstimate(WorkRecord job) async {
+    final settings = BusinessTaxProfile.fromRecords(
+        await widget.store.list('business_settings'));
+    if (!mounted) return;
+    final jobProvince = job.data['jobProvince']?.toString() ??
+        settings?.province ?? 'ON';
     final saved = await Navigator.of(context).push<WorkRecord>(
       MaterialPageRoute(builder: (_) => ItemizedEstimatePage(
         store: widget.store, jobId: job.id,
         jobName: job.data['name']?.toString(),
         customerName: job.data['customer']?.toString(),
-        jobProvince: job.data['jobProvince']?.toString())));
+        jobProvince: jobProvince)));
     if (!mounted) return;
     if (saved != null) {
       await Navigator.of(context).push<void>(MaterialPageRoute(
@@ -585,8 +590,8 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
         final budgetCents = job.data['budgetCents'];
         final quote = content.quotes.isEmpty ? null : content.quotes.first;
         final invoice = content.invoices.isEmpty ? null : content.invoices.first;
-        final received = quote == null ? 0 :
-          BillingMath.receivedCents(content.payments, content.voids, quote.id);
+        final received = content.quotes.fold<int>(0, (sum, q) =>
+          sum + BillingMath.receivedCents(content.payments, content.voids, q.id));
         final quoted = quote?.data['totalCents'] is int ?
           quote!.data['totalCents'] as int : null;
         final approved = quote != null && quoteStatus(quote) == 'Approved';
@@ -605,8 +610,9 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
               const SizedBox(height: 4),
               Text(job.data['customer']?.toString() ?? ''),
               const SizedBox(height: 8),
-              Text('Location: ' + CanadianTaxGuide.name(
-                job.data['jobProvince']?.toString() ?? 'ON')),
+              Text('Job location: ' + (job.data['jobProvince'] is String
+                ? CanadianTaxGuide.name(job.data['jobProvince'] as String)
+                : 'Not recorded (older job)')),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 key: ValueKey(job.data['status']),
@@ -661,9 +667,11 @@ class _JobWorkspacePageState extends State<JobWorkspacePage> {
                 quoted == null ? 'No estimate' : money(quoted)),
               _financeRow('Payments Received', money(received)),
               if (invoice != null && invoice.data['totalCents'] is int)
-                _financeRow('Invoice remaining',
+                _financeRow('Latest invoice remaining',
                   money(BillingMath.remainingCents(
-                    invoice.data['totalCents'] as int, received))),
+                    invoice.data['totalCents'] as int,
+                    BillingMath.receivedCents(content.payments,
+                      content.voids, invoice.data['quoteId']?.toString() ?? '')))),
               if (approved && budgetCents is int && quoted != null &&
                   job.data['budgetBasis'] == 'before_tax')
                 _financeRow('Budget headroom (before tax)',
