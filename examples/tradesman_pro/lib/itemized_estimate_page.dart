@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'itemized_estimate.dart';
 
 class ItemizedEstimatePage extends StatefulWidget {
-  const ItemizedEstimatePage({super.key, required this.store});
+  const ItemizedEstimatePage({super.key, required this.store,
+    this.jobId, this.jobName, this.customerName, this.jobProvince, this.existing});
   final OfflineRecordStore store;
+  final String? jobId, jobName, customerName, jobProvince;
+  final WorkRecord? existing;
   @override State<ItemizedEstimatePage> createState() => _ItemizedEstimatePageState();
 }
 
@@ -17,6 +20,30 @@ class _ItemizedEstimatePageState extends State<ItemizedEstimatePage> {
   int overhead = 10, markup = 15;
   bool saving = false;
   static const units = ['each', 'hour', 'sq ft', 'board ft', 'linear ft', 'day'];
+
+  @override
+  void initState() {
+    super.initState();
+    final d = widget.existing?.data;
+    job.text = d?['job']?.toString() ?? widget.jobName ?? '';
+    customer.text = d?['customer']?.toString() ?? widget.customerName ?? '';
+    if (d?['lines'] is List) {
+      for (final value in d!['lines'] as List) {
+        if (value is! Map) continue;
+        final desc = value['description'];
+        final qty = value['quantity100'];
+        final price = value['priceCents'];
+        final u = value['unit'];
+        if (desc is String && qty is int && qty > 0 &&
+            price is int && price >= 0 && u is String) {
+          lines.add(EstimateLine(desc, qty, price, u));
+        }
+      }
+    }
+    overhead = d?['overheadPercent'] is int ? d!['overheadPercent'] as int : 10;
+    markup = d?['markupPercent'] is int ? d!['markupPercent'] as int : 15;
+  }
+
   @override void dispose() {
     for (final field in [job, customer, item, quantity, unitPrice]) {
       field.dispose();
@@ -45,27 +72,55 @@ class _ItemizedEstimatePageState extends State<ItemizedEstimatePage> {
     }
     setState(() => saving = true);
     try {
-      await widget.store.save(WorkRecord(
-        id: 'estimate_' + DateTime.now().microsecondsSinceEpoch.toString(),
-        kind: 'estimate', updatedAt: DateTime.now().toUtc(),
+      final now = DateTime.now().toUtc();
+      final jobName = job.text.trim();
+      final customerName = customer.text.trim();
+      var linkedJobId = widget.existing?.data['jobId']?.toString() ?? widget.jobId;
+      var province = widget.existing?.data['jobProvince']?.toString()
+          ?? widget.jobProvince ?? 'ON';
+      if (linkedJobId == null || linkedJobId.isEmpty) {
+        // Create an immutable job link; never infer identity by matching names.
+        // To estimate for an existing job, open its Job Details first.
+        linkedJobId = 'job_' + now.microsecondsSinceEpoch.toString();
+        await widget.store.save(WorkRecord(
+          id: linkedJobId, kind: 'job', updatedAt: now,
+          data: {
+            'name': jobName, 'customer': customerName,
+            'status': 'Quoted', 'jobProvince': province,
+          },
+        ));
+      }
+      final saved = WorkRecord(
+        id: widget.existing?.id ??
+          'estimate_' + DateTime.now().microsecondsSinceEpoch.toString(),
+        kind: 'estimate', updatedAt: now,
         data: {
-          'job': job.text.trim(), 'customer': customer.text.trim(),
+          'job': jobName, 'customer': customerName,
+          'jobId': linkedJobId, 'jobProvince': province,
+          'quoteStatus': 'Draft',
           'lines': lines.map((e) => e.toJson()).toList(),
           'subtotalCents': ItemizedEstimate.subtotal(lines),
           'overheadPercent': overhead, 'markupPercent': markup,
           'totalCents': ItemizedEstimate.total(lines, overhead, markup),
           'currency': 'CAD', 'includesTax': false,
         },
-      ));
-      if (mounted) notify('Estimate saved on this device.');
-    } catch (_) { if (mounted) notify('Unable to save estimate.'); }
-    finally { if (mounted) setState(() => saving = false); }
+      );
+      await widget.store.save(saved);
+      if (mounted) Navigator.of(context).pop(saved);
+    } on FormatException catch (error) {
+      if (mounted) notify(error.message);
+    } catch (_) {
+      if (mounted) notify('Unable to save estimate.');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   @override Widget build(BuildContext context) {
     final total = lines.isEmpty ? 0 : ItemizedEstimate.total(lines, overhead, markup);
     return Scaffold(
-      appBar: AppBar(title: const Text('Itemized estimate')),
+      appBar: AppBar(title: Text(widget.existing == null
+          ? 'Create Estimate' : 'Edit Estimate')),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(controller: job, decoration: const InputDecoration(labelText: 'Job name')),
         const SizedBox(height: 12),

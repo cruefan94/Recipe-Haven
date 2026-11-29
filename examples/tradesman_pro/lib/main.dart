@@ -1,36 +1,13 @@
 import 'package:android_app_foundation/android_app_foundation.dart';
 import 'package:flutter/material.dart';
 import 'estimate_math.dart';
-import 'itemized_estimate_page.dart';
-import 'job_board_page.dart';
-import 'customer_directory.dart';
-import 'billing_page.dart';
 import 'estimate_report.dart';
+import 'tradesman_workflow.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final records = OfflineRecordStore(databaseName: 'tradesman_records');
-  runApp(FieldApp(
-    brand: const AppBrand(
-      name: 'Tradesman Pro', subtitle: 'Jobs, estimates and clear pricing',
-      primary: Color(0xFFDE9F1D), background: Color(0xFF111A24),
-      icon: Icons.construction, brightness: Brightness.dark,
-    ),
-    features: [
-      AppFeature(title: 'Itemized estimate', icon: Icons.format_list_numbered,
-        builder: (_) => ItemizedEstimatePage(store: records)),
-      AppFeature(title: 'Quick estimate', icon: Icons.calculate_outlined,
-        builder: (_) => EstimatePage(records: records)),
-      AppFeature(title: 'My jobs', icon: Icons.work_outline,
-        builder: (_) => JobBoardPage(store: records)),
-      AppFeature(title: 'Customers', icon: Icons.people_outline,
-        builder: (_) => CustomerDirectoryPage(store: records)),
-      AppFeature(title: 'Invoices', icon: Icons.payments_outlined,
-        builder: (_) => BillingPage(store: records)),
-      AppFeature(title: 'Saved estimates', icon: Icons.receipt_long_outlined,
-        builder: (_) => SavedEstimates(records: records)),
-    ],
-  ));
+  runApp(TradesmanApp(store: records));
 }
 
 class EstimatePage extends StatefulWidget {
