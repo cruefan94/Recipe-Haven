@@ -1,0 +1,5 @@
+# Optional integration. Install/authorize CodeRabbit separately.
+# Request individual reviews only; do not automatically review new PRs.
+reviews:
+  auto_review:
+    enabled: false
