@@ -1,0 +1,36 @@
+name: Recipe Haven - Manual coverage pilot
+on:
+  workflow_dispatch:
+    inputs:
+      approve:
+        description: Approve this one test and coverage upload run
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  coverage:
+    if: ${{ inputs.approve && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: false
+      - run: flutter pub get
+      - run: flutter test --coverage
+      - name: Upload public coverage report
+        uses: codecov/codecov-action@v5
+        with:
+          use_oidc: true
+          files: coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: true
