@@ -1,0 +1,10 @@
+# Optional integration. No upload workflow or credentials are configured.
+# Coverage reporting must not become a blocking merge gate during the pilot.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
